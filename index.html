@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OC 分享站</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>OC 分享站</h1>
+    <span id="me" class="owner"></span>
+  </header>
+  <main class="container">
+    <div id="list" class="grid"></div>
+    <div id="empty" class="empty" style="display:none">还没有人分享 OC，点右下角 + 创建第一个吧</div>
+  </main>
+  <button class="fab" onclick="location.href='editor.html'">+</button>
+
+  <script type="module">
+    import { db, ensureAuth } from "./firebase.js";
+    import {
+      collection, query, orderBy, onSnapshot
+    } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+    const me = await ensureAuth();
+    document.getElementById("me").textContent = `我的ID：${me.uid.slice(0, 8)}`;
+
+    const listEl = document.getElementById("list");
+    const emptyEl = document.getElementById("empty");
+
+    const q = query(collection(db, "ocs"), orderBy("createdAt", "desc"));
+    onSnapshot(q, (snap) => {
+      listEl.innerHTML = "";
+      emptyEl.style.display = snap.empty ? "block" : "none";
+
+      snap.forEach((doc) => {
+        const d = doc.data();
+        const isMine = d.ownerId === me.uid;
+        const card = document.createElement("div");
+        card.className = "card";
+        card.innerHTML = `
+          <img src="${d.images?.[0] || 'data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22200%22 height=%22200%22><rect width=%22200%22 height=%22200%22 fill=%22%23eee%22/><text x=%2250%25%22 y=%2250%25%22 font-size=%2216%22 fill=%22%23aaa%22 text-anchor=%22middle%22 dominant-baseline=%22middle%22>无图片</text></svg>'}" alt="">
+          <div class="info">
+            <div class="name">${escapeHtml(d.name || "未命名")}${isMine ? '<span class="badge-mine">我的</span>' : ""}</div>
+            <div class="owner">创建者 ${d.ownerId.slice(0, 8)}</div>
+          </div>`;
+        card.onclick = () => location.href = `detail.html?id=${doc.id}`;
+        listEl.appendChild(card);
+      });
+    });
+
+    function escapeHtml(s) {
+      return s.replace(/[&<>"']/g, c => ({
+        "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"
+      }[c]));
+    }
+  </script>
+</body>
+</html>
