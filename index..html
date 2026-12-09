@@ -1,0 +1,489 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: system-ui, -apple-system, "PingFang SC", sans-serif;
+  background: #f5f6fa; color: #222; min-height: 100vh;
+}
+header {
+  padding: 20px 24px; background: #fff; border-bottom: 1px solid #eee;
+  display: flex; align-items: center; justify-content: space-between;
+}
+header h1 { font-size: 20px; }
+.container { max-width: 1100px; margin: 0 auto; padding: 24px; }
+
+/* 主页卡片网格 */
+.grid {
+  display: grid; gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+.card {
+  background: #fff; border-radius: 12px; overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0,0,0,.06); cursor: pointer;
+  transition: transform .15s, box-shadow .15s;
+}
+.card:hover { transform: translateY(-3px); box-shadow: 0 6px 18px rgba(0,0,0,.1); }
+.card img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; background: #eee; }
+.card .info { padding: 12px; }
+.card .name { font-weight: 600; font-size: 16px; margin-bottom: 4px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .owner { font-size: 12px; color: #888; }
+.badge-mine {
+  display: inline-block; font-size: 11px; color: #fff; background: #4c8bf5;
+  border-radius: 6px; padding: 1px 6px; margin-left: 6px;
+}
+
+/* 右下角加号 */
+.fab {
+  position: fixed; right: 28px; bottom: 28px; width: 60px; height: 60px;
+  border-radius: 50%; background: #4c8bf5; color: #fff; font-size: 32px;
+  border: none; cursor: pointer; box-shadow: 0 4px 16px rgba(76,139,245,.5);
+  display: flex; align-items: center; justify-content: center;
+  transition: transform .15s;
+}
+.fab:hover { transform: scale(1.06); }
+
+/* 编辑器 */
+.form { background: #fff; border-radius: 12px; padding: 24px; max-width: 800px; margin: 0 auto; }
+.form h2 { margin-bottom: 20px; }
+.field { margin-bottom: 20px; }
+.field label { display: block; font-weight: 600; margin-bottom: 6px; }
+.field .counter { float: right; font-size: 12px; color: #999; font-weight: 400; }
+.field textarea, .field input[type="text"] {
+  width: 100%; padding: 10px 12px; border: 1px solid #ddd; border-radius: 8px;
+  font-size: 14px; font-family: inherit; resize: vertical;
+}
+.field textarea { min-height: 80px; }
+.field textarea:focus, .field input:focus { outline: none; border-color: #4c8bf5; }
+.counter.over { color: #e33; }
+
+/* 图片上传 */
+.uploader { display: flex; flex-wrap: wrap; gap: 10px; }
+.thumb {
+  width: 96px; height: 96px; border-radius: 8px; position: relative;
+  overflow: hidden; background: #eee;
+}
+.thumb img { width: 100%; height: 100%; object-fit: cover; }
+.thumb .del {
+  position: absolute; top: 2px; right: 2px; width: 20px; height: 20px;
+  border-radius: 50%; background: rgba(0,0,0,.6); color: #fff;
+  border: none; cursor: pointer; font-size: 12px; line-height: 1;
+}
+.upload-btn {
+  width: 96px; height: 96px; border: 2px dashed #ccc; border-radius: 8px;
+  background: #fafafa; color: #999; font-size: 28px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
+.upload-btn:disabled { opacity: .4; cursor: not-allowed; }
+
+.btn {
+  padding: 10px 20px; border-radius: 8px; border: none; cursor: pointer;
+  font-size: 15px; font-weight: 600;
+}
+.btn-primary { background: #4c8bf5; color: #fff; }
+.btn-primary:disabled { background: #a9c4f5; cursor: not-allowed; }
+.btn-ghost { background: #eef0f4; color: #333; }
+
+/* 详情页 */
+.detail { background: #fff; border-radius: 12px; padding: 24px; max-width: 900px; margin: 0 auto; }
+.detail h2 { margin-bottom: 6px; }
+.detail .owner { font-size: 13px; color: #888; margin-bottom: 18px; }
+.gallery { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
+.gallery img { width: 160px; height: 160px; object-fit: cover; border-radius: 10px; }
+.section { margin-bottom: 20px; }
+.section h3 { font-size: 15px; color: #4c8bf5; margin-bottom: 8px; }
+.section p { white-space: pre-wrap; line-height: 1.65; font-size: 14px; }
+.empty { text-align: center; color: #999; padding: 60px 0; }
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OC 分享站</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>OC 分享站</h1>
+    <span id="me" class="owner"></span>
+  </header>
+  <main class="container">
+    <div id="list" class="grid"></div>
+    <div id="empty" class="empty" style="display:none">还没有人分享 OC，点右下角 + 创建第一个吧</div>
+  </main>
+  <button class="fab" onclick="location.href='editor.html'">+</button>
+
+  <script type="module">
+    import { db, ensureAuth } from "./firebase.js";
+    import {
+      collection, query, orderBy, onSnapshot
+    } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+    const me = await ensureAuth();
+    document.getElementById("me").textContent = `我的ID：${me.uid.slice(0, 8)}`;
+
+    const listEl = document.getElementById("list");
+    const emptyEl = document.getElementById("empty");
+
+    const q = query(collection(db, "ocs"), orderBy("createdAt", "desc"));
+    onSnapshot(q, (snap) => {
+      listEl.innerHTML = "";
+      emptyEl.style.display = snap.empty ? "block" : "none";
+
+      snap.forEach((doc) => {
+        const d = doc.data();
+        const isMine = d.ownerId === me.uid;
+        const card = document.createElement("div");
+        card.className = "card";
+        card.innerHTML = `
+          <img src="${d.images?.[0] || 'data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22200%22 height=%22200%22><rect width=%22200%22 height=%22200%22 fill=%22%23eee%22/><text x=%2250%25%22 y=%2250%25%22 font-size=%2216%22 fill=%22%23aaa%22 text-anchor=%22middle%22 dominant-baseline=%22middle%22>无图片</text></svg>'}" alt="">
+          <div class="info">
+            <div class="name">${escapeHtml(d.name || "未命名")}${isMine ? '<span class="badge-mine">我的</span>' : ""}</div>
+            <div class="owner">创建者 ${d.ownerId.slice(0, 8)}</div>
+          </div>`;
+        card.onclick = () => location.href = `detail.html?id=${doc.id}`;
+        listEl.appendChild(card);
+      });
+    });
+
+    function escapeHtml(s) {
+      return s.replace(/[&<>"']/g, c => ({
+        "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"
+      }[c]));
+    }
+  </script>
+</body>
+</html>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>创建 OC</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1 id="title">新建 OC</h1>
+    <button class="btn btn-ghost" onclick="history.back()">返回</button>
+  </header>
+  <main class="container">
+    <form id="form" class="form">
+      <!-- 选项一：图片 -->
+      <div class="field">
+        <label>选项一 · 图片 <span class="counter" id="imgCount">0 / 5</span></label>
+        <div class="uploader" id="uploader">
+          <button type="button" class="upload-btn" id="addImg">+</button>
+        </div>
+        <input type="file" id="fileInput" accept="image/*" multiple hidden />
+      </div>
+
+      <!-- 选项二：名字 -->
+      <div class="field">
+        <label>选项二 · 名字 <span class="counter" id="c-name">0 / 30</span></label>
+        <input type="text" id="name" maxlength="30" required />
+      </div>
+
+      <!-- 选项三：详细外观 -->
+      <div class="field">
+        <label>选项三 · OC 的详细外观 <span class="counter" id="c-appearance">0 / 1000</span></label>
+        <textarea id="appearance" maxlength="1000"></textarea>
+      </div>
+
+      <!-- 选项四：个性标签 -->
+      <div class="field">
+        <label>选项四 · OC 的个性标签 <span class="counter" id="c-personality">0 / 5000</span></label>
+        <textarea id="personality" maxlength="5000"></textarea>
+      </div>
+
+      <!-- 选项五：特殊能力 -->
+      <div class="field">
+        <label>选项五 · OC 的特殊能力 <span class="counter" id="c-ability">0 / 5000</span></label>
+        <textarea id="ability" maxlength="5000"></textarea>
+      </div>
+
+      <!-- 选项六：世界观 -->
+      <div class="field">
+        <label>选项六 · OC 所处的世界观 <span class="counter" id="c-world">0 / 20000</span></label>
+        <textarea id="world" maxlength="20000" style="min-height:120px"></textarea>
+      </div>
+
+      <!-- 选项七：背景故事 -->
+      <div class="field">
+        <label>选项七 · OC 的背景故事 <span class="counter" id="c-background">0 / 50000</span></label>
+        <textarea id="background" maxlength="50000" style="min-height:160px"></textarea>
+      </div>
+
+      <!-- 选项八：确认创建 -->
+      <button type="submit" class="btn btn-primary" id="submitBtn">选项八 · 确认创建</button>
+    </form>
+  </main>
+
+  <script type="module">
+    import { db, storage, auth, ensureAuth } from "./firebase.js";
+    import {
+      collection, addDoc, doc, getDoc, updateDoc,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+    import {
+      ref, uploadBytes, getDownloadURL, deleteObject
+    } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-storage.js";
+
+    const me = await ensureAuth();
+    const params = new URLSearchParams(location.search);
+    const editId = params.get("id");
+    const isEdit = !!editId;
+
+    document.getElementById("title").textContent = isEdit ? "编辑 OC" : "新建 OC";
+    document.getElementById("submitBtn").textContent =
+      isEdit ? "选项八 · 保存修改" : "选项八 · 确认创建";
+
+    const textFields = ["name","appearance","personality","ability","world","background"];
+    const counters = {
+      name: document.getElementById("c-name"),
+      appearance: document.getElementById("c-appearance"),
+      personality: document.getElementById("c-personality"),
+      ability: document.getElementById("c-ability"),
+      world: document.getElementById("c-world"),
+      background: document.getElementById("c-background"),
+    };
+
+    textFields.forEach((id) => {
+      const el = document.getElementById(id);
+      const max = el.maxLength;
+      const upd = () => {
+        counters[id].textContent = `${el.value.length} / ${max}`;
+        counters[id].classList.toggle("over", el.value.length > max);
+      };
+      el.addEventListener("input", upd);
+    });
+
+    // ===== 图片管理 =====
+    let images = [];        // 已有图片：{url, path}
+    let newFiles = [];      // 待上传：File[]
+    const MAX_IMAGES = 5;
+
+    const uploader = document.getElementById("uploader");
+    const addImg = document.getElementById("addImg");
+    const fileInput = document.getElementById("fileInput");
+
+    function renderImages() {
+      uploader.querySelectorAll(".thumb").forEach(n => n.remove());
+      images.forEach((img, i) => {
+        const d = document.createElement("div");
+        d.className = "thumb";
+        d.innerHTML = `<img src="${img.url}"><button type="button" class="del" data-i="${i}">×</button>`;
+        uploader.insertBefore(d, addImg);
+      });
+      newFiles.forEach((f, i) => {
+        const d = document.createElement("div");
+        d.className = "thumb";
+        d.innerHTML = `<img src="${URL.createObjectURL(f)}"><button type="button" class="del" data-n="${i}">×</button>`;
+        uploader.insertBefore(d, addImg);
+      });
+      const total = images.length + newFiles.length;
+      document.getElementById("imgCount").textContent = `${total} / ${MAX_IMAGES}`;
+      addImg.disabled = total >= MAX_IMAGES;
+    }
+
+    uploader.addEventListener("click", (e) => {
+      const i = e.target.dataset.i;
+      const n = e.target.dataset.n;
+      if (i !== undefined) { images.splice(+i, 1); renderImages(); }
+      if (n !== undefined) { newFiles.splice(+n, 1); renderImages(); }
+    });
+
+    addImg.onclick = () => fileInput.click();
+    fileInput.onchange = (e) => {
+      const remain = MAX_IMAGES - images.length - newFiles.length;
+      const files = [...e.target.files].slice(0, remain);
+      newFiles.push(...files);
+      fileInput.value = "";
+      renderImages();
+    };
+    renderImages();
+
+    // ===== 图片压缩 =====
+    async function compress(file, maxSide = 1600, quality = 0.85) {
+      const bmp = await createImageBitmap(file);
+      const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+      const w = Math.round(bmp.width * scale);
+      const h = Math.round(bmp.height * scale);
+      const canvas = document.createElement("canvas");
+      canvas.width = w; canvas.height = h;
+      canvas.getContext("2d").drawImage(bmp, 0, 0, w, h);
+      return new Promise(res => canvas.toBlob(res, "image/jpeg", quality));
+    }
+
+    async function uploadImage(blob, ocId) {
+      const path = `ocs/${ocId}/${Date.now()}-${Math.random().toString(36).slice(2)}.jpg`;
+      const r = ref(storage, path);
+      await uploadBytes(r, blob, { contentType: "image/jpeg" });
+      return { url: await getDownloadURL(r), path };
+    }
+
+    // ===== 编辑模式：加载已有数据 =====
+    let existing = null;
+    if (isEdit) {
+      const snap = await getDoc(doc(db, "ocs", editId));
+      if (!snap.exists()) {
+        alert("该 OC 不存在");
+        location.href = "index.html";
+      } else {
+        existing = snap.data();
+        if (existing.ownerId !== me.uid) {
+          alert("只能编辑自己的 OC");
+          location.href = "index.html";
+        }
+        textFields.forEach(id => {
+          document.getElementById(id).value = existing[id] || "";
+          document.getElementById(id).dispatchEvent(new Event("input"));
+        });
+        images = (existing.images || []).map(url => ({ url }));
+      }
+    }
+
+    // ===== 提交 =====
+    const form = document.getElementById("form");
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const submitBtn = document.getElementById("submitBtn");
+      submitBtn.disabled = true;
+      submitBtn.textContent = "处理中…";
+
+      try {
+        const data = {
+          name: document.getElementById("name").value.trim(),
+          appearance: document.getElementById("appearance").value.trim(),
+          personality: document.getElementById("personality").value.trim(),
+          ability: document.getElementById("ability").value.trim(),
+          world: document.getElementById("world").value.trim(),
+          background: document.getElementById("background").value.trim(),
+        };
+        if (!data.name) { alert("名字不能为空"); throw new Error("empty name"); }
+
+        let ocId = editId;
+        if (!ocId) {
+          // 先创建文档，拿到 ocId 用于图片路径
+          const refDoc = await addDoc(collection(db, "ocs"), {
+            ...data, images: [], ownerId: me.uid, createdAt: serverTimestamp(),
+          });
+          ocId = refDoc.id;
+        }
+
+        // 上传新图片
+        const uploaded = [];
+        for (const f of newFiles) {
+          const blob = await compress(f);
+          uploaded.push(await uploadImage(blob, ocId));
+        }
+        const finalImages = [...images.map(x => x.url), ...uploaded.map(x => x.url)];
+
+        const payload = { ...data, images: finalImages, updatedAt: serverTimestamp() };
+        if (isEdit) {
+          await updateDoc(doc(db, "ocs", ocId), payload);
+        } else {
+          await updateDoc(doc(db, "ocs", ocId), payload);
+        }
+
+        location.href = "index.html";
+      } catch (err) {
+        console.error(err);
+        if (err.message !== "empty name") alert("保存失败：" + err.message);
+        submitBtn.disabled = false;
+        submitBtn.textContent = isEdit ? "选项八 · 保存修改" : "选项八 · 确认创建";
+      }
+    };
+  </script>
+</body>
+</html>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OC 详情</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>OC 详情</h1>
+    <div>
+      <button class="btn btn-ghost" onclick="history.back()">返回</button>
+      <button class="btn btn-primary" id="editBtn" style="display:none">编辑</button>
+    </div>
+  </header>
+  <main class="container">
+    <div class="detail" id="detail"></div>
+  </main>
+
+  <script type="module">
+    import { db, ensureAuth } from "./firebase.js";
+    import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+    const me = await ensureAuth();
+    const id = new URLSearchParams(location.search).get("id");
+    const detail = document.getElementById("detail");
+
+    if (!id) {
+      detail.innerHTML = "<p class='empty'>缺少 OC ID</p>";
+    } else {
+      const snap = await getDoc(doc(db, "ocs", id));
+      if (!snap.exists()) {
+        detail.innerHTML = "<p class='empty'>该 OC 不存在或已被删除</p>";
+      } else {
+        const d = snap.data();
+        const isMine = d.ownerId === me.uid;
+
+        const sections = [
+          ["OC 的详细外观", d.appearance],
+          ["OC 的个性标签", d.personality],
+          ["OC 的特殊能力", d.ability],
+          ["OC 所处的世界观", d.world],
+          ["OC 的背景故事", d.background],
+        ].filter(([, v]) => v && v.trim());
+
+        detail.innerHTML = `
+          <h2>${escapeHtml(d.name)}</h2>
+          <div class="owner">创建者 ${d.ownerId.slice(0, 8)} ${isMine ? "（你）" : ""}</div>
+          ${d.images?.length ? `<div class="gallery">${d.images.map(u => `<img src="${u}">`).join("")}</div>` : ""}
+          ${sections.map(([t, v]) => `<div class="section"><h3>${t}</h3><p>${escapeHtml(v)}</p></div>`).join("")}
+        `;
+
+        if (isMine) {
+          const btn = document.getElementById("editBtn");
+          btn.style.display = "inline-block";
+          btn.onclick = () => location.href = `editor.html?id=${id}`;
+        }
+      }
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({
+        "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"
+      }[c]));
+    }
+  </script>
+</body>
+</html>
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /ocs/{ocId} {
+      allow read: if true;
+      allow create: if request.auth != null
+        && request.resource.data.ownerId == request.auth.uid;
+      allow update, delete: if request.auth != null
+        && resource.data.ownerId == request.auth.uid;
+    }
+  }
+}
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /ocs/{ocId}/{fileName} {
+      allow read: if true;
+      allow write: if request.auth != null
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+  }
+}
