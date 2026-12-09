@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OC 详情</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>OC 详情</h1>
+    <div>
+      <button class="btn btn-ghost" onclick="history.back()">返回</button>
+      <button class="btn btn-primary" id="editBtn" style="display:none">编辑</button>
+    </div>
+  </header>
+  <main class="container">
+    <div class="detail" id="detail"></div>
+  </main>
+
+  <script type="module">
+    import { db, ensureAuth } from "./firebase.js";
+    import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+    const me = await ensureAuth();
+    const id = new URLSearchParams(location.search).get("id");
+    const detail = document.getElementById("detail");
+
+    if (!id) {
+      detail.innerHTML = "<p class='empty'>缺少 OC ID</p>";
+    } else {
+      const snap = await getDoc(doc(db, "ocs", id));
+      if (!snap.exists()) {
+        detail.innerHTML = "<p class='empty'>该 OC 不存在或已被删除</p>";
+      } else {
+        const d = snap.data();
+        const isMine = d.ownerId === me.uid;
+
+        const sections = [
+          ["OC 的详细外观", d.appearance],
+          ["OC 的个性标签", d.personality],
+          ["OC 的特殊能力", d.ability],
+          ["OC 所处的世界观", d.world],
+          ["OC 的背景故事", d.background],
+        ].filter(([, v]) => v && v.trim());
+
+        detail.innerHTML = `
+          <h2>${escapeHtml(d.name)}</h2>
+          <div class="owner">创建者 ${d.ownerId.slice(0, 8)} ${isMine ? "（你）" : ""}</div>
+          ${d.images?.length ? `<div class="gallery">${d.images.map(u => `<img src="${u}">`).join("")}</div>` : ""}
+          ${sections.map(([t, v]) => `<div class="section"><h3>${t}</h3><p>${escapeHtml(v)}</p></div>`).join("")}
+        `;
+
+        if (isMine) {
+          const btn = document.getElementById("editBtn");
+          btn.style.display = "inline-block";
+          btn.onclick = () => location.href = `editor.html?id=${id}`;
+        }
+      }
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({
+        "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"
+      }[c]));
+    }
+  </script>
+</body>
+</html>
